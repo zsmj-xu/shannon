@@ -26,6 +26,8 @@
  *
  * Environment:
  *   TEMPORAL_ADDRESS - Temporal server address (default: localhost:7233)
+ *   TEMPORAL_TLS     - "1" enables TLS (system CAs); opt-in
+ *   TEMPORAL_API_KEY - bearer token for the Temporal connection; opt-in
  */
 
 import { mkdirSync, writeFileSync } from 'node:fs';
@@ -92,6 +94,7 @@ import {
   syncCodePathDenyRules,
   syncPlaywrightStealthConfig,
 } from './activities.js';
+import { temporalConnectionOptions } from './connection-options.js';
 import { createReconciliationActivityRegistry } from './reconcile-activities.js';
 import type { AgenticSastInput, PipelineInput, PipelineProgress, PipelineState } from './shared.js';
 
@@ -781,11 +784,11 @@ async function run(): Promise<void> {
   if (args.validateModel) process.env.SHANNON_VALIDATE_MODEL = '1';
 
   // 2. Connect to Temporal server
-  const address = process.env.TEMPORAL_ADDRESS || 'localhost:7233';
-  console.log(`Connecting to Temporal at ${address}...`);
+  const connectionOptions = temporalConnectionOptions(process.env);
+  console.log(`Connecting to Temporal at ${connectionOptions.address}...`);
 
-  const connection = await NativeConnection.connect({ address });
-  const clientConnection = await Connection.connect({ address });
+  const connection = await NativeConnection.connect(connectionOptions);
+  const clientConnection = await Connection.connect(connectionOptions);
   const client = new Client({ connection: clientConnection });
 
   try {
