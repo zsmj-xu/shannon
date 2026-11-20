@@ -119,7 +119,7 @@ function main(): void {
   }
 
   const subdir = process.env.SHANNON_DELIVERABLES_SUBDIR || '.shannon/deliverables';
-  const deliverablesDir = resolve(process.cwd(), ...subdir.split('/'));
+  const deliverablesDir = process.env.SHANNON_DELIVERABLES_DIR || resolve(process.cwd(), ...subdir.split('/'));
   mkdirSync(deliverablesDir, { recursive: true });
   const filePath = resolve(deliverablesDir, REPORT_FILENAME);
   const data = readReportFile(filePath);

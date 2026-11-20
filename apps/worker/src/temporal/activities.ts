@@ -773,6 +773,15 @@ export async function runReportAgent(input: ActivityInput, exploit: boolean): Pr
         logger.warn('Failed to read report_meta from report.json, using defaults');
       }
     }
+    if (!reportMeta.executive_summary.trim()) {
+      throw new PentestError(
+        'Report executive summary is missing: set-report-meta was not run against the scan deliverables dir. Run it against that dir before completing the report.',
+        'validation',
+        true,
+        { agentName: 'report', deliverablesPath },
+        ErrorCode.OUTPUT_VALIDATION_FAILED,
+      );
+    }
     if (execution.model !== undefined) {
       reportMeta = { ...reportMeta, model: execution.model };
     } else {

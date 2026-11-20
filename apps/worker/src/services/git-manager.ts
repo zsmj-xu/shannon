@@ -7,6 +7,7 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
+import path from 'node:path';
 import { $ } from 'zx';
 import type { ActivityLogger } from '../types/activity-logger.js';
 import { ErrorCode } from '../types/errors.js';
@@ -293,9 +294,10 @@ export async function rollbackGitWorkspace(
   reason: string = 'retry preparation',
   logger: ActivityLogger,
   paths?: readonly string[],
+  requireRepository = false,
 ): Promise<GitOperationResult> {
   // Skip git operations if not a git repository
-  if (!(await isGitRepository(sourceDir))) {
+  if (!requireRepository && !(await isGitRepository(sourceDir))) {
     logger.info('Skipping git rollback (not a git repository)');
     return { success: true };
   }
@@ -346,9 +348,10 @@ export async function createGitCheckpoint(
   attempt: number,
   logger: ActivityLogger,
   paths?: readonly string[],
+  requireRepository = false,
 ): Promise<GitOperationResult> {
   // Skip git operations if not a git repository
-  if (!(await isGitRepository(sourceDir))) {
+  if (!requireRepository && !(await isGitRepository(sourceDir))) {
     logger.info('Skipping git checkpoint (not a git repository)');
     return { success: true };
   }
@@ -358,7 +361,13 @@ export async function createGitCheckpoint(
     const result = await withGitRepoLock(async (): Promise<GitOperationResult> => {
       // 1. On retries, clean workspace to prevent pollution from previous attempt
       if (attempt > 1) {
-        const cleanResult = await rollbackGitWorkspace(sourceDir, `${description} (retry cleanup)`, logger, paths);
+        const cleanResult = await rollbackGitWorkspace(
+          sourceDir,
+          `${description} (retry cleanup)`,
+          logger,
+          paths,
+          requireRepository,
+        );
         if (!cleanResult.success) {
           return cleanResult;
         }
@@ -398,9 +407,10 @@ export async function commitGitSuccess(
   description: string,
   logger: ActivityLogger,
   paths?: readonly string[],
+  requireRepository = false,
 ): Promise<GitOperationResult> {
   // Skip git operations if not a git repository
-  if (!(await isGitRepository(sourceDir))) {
+  if (!requireRepository && !(await isGitRepository(sourceDir))) {
     logger.info('Skipping git commit (not a git repository)');
     return { success: true };
   }
@@ -547,7 +557,7 @@ export async function getGitCommitHash(sourceDir: string): Promise<string | null
 /** Return whether one commit is an ancestor of or equal to another. */
 export async function isAncestor(ancestor: string, descendant: string, sourceDir: string): Promise<boolean> {
   return withGitRepoLock(async () => {
-    const result = await $`cd ${sourceDir} && git merge-base --is-ancestor ${ancestor} ${descendant}`.nothrow().quiet();
+    const result = await runCommandForBytes(sourceDir, 'git', ['merge-base', '--is-ancestor', ancestor, descendant]);
     return result.exitCode === 0;
   });
 }
@@ -559,7 +569,20 @@ interface CommandBytesResult {
 }
 
 // NOTE: Decode only the concatenated stdout; decoding per chunk corrupts multi-byte characters split across chunks.
-function runCommandForBytes(cwd: string, cmd: string, args: readonly string[]): Promise<CommandBytesResult> {
+async function runCommandForBytes(cwd: string, cmd: string, args: readonly string[]): Promise<CommandBytesResult> {
+  if (cmd === 'git' && args[0] !== 'init') {
+    // Resolve only this directory's .git (also supports worktree gitfiles), never a parent's.
+    const dotGit = path.resolve(cwd, '.git');
+    const repository = await $`git rev-parse --resolve-git-dir ${dotGit}`.nothrow().quiet();
+    if (repository.exitCode !== 0) {
+      return {
+        exitCode: 1,
+        stdout: Buffer.alloc(0),
+        stderr: `The deliverables git repo is missing or invalid (likely deleted): ${dotGit}`,
+      };
+    }
+    args = [`--git-dir=${repository.stdout.trim()}`, `--work-tree=${path.resolve(cwd)}`, ...args];
+  }
   return new Promise((resolve) => {
     const stdoutChunks: Buffer[] = [];
     const stderrChunks: Buffer[] = [];
@@ -691,9 +714,9 @@ export async function readCommittedFile(sourceDir: string, relPath: string): Pro
 /** Read one Git blob identity from `HEAD` without collapsing transient failure into absence. */
 export async function blobShaFromHead(sourceDir: string, relPath: string): Promise<CommittedBlobResult> {
   return withGitRepoLock(async () => {
-    const result = await $`cd ${sourceDir} && git rev-parse ${`HEAD:${relPath}`}`.nothrow().quiet();
+    const result = await runCommandForBytes(sourceDir, 'git', ['rev-parse', `HEAD:${relPath}`]);
     if (result.exitCode === 0) {
-      return { state: 'present', sha: result.stdout.trim() };
+      return { state: 'present', sha: result.stdout.toString('utf8').trim() };
     }
 
     const failure = classifyHeadReadFailure(result.stderr);

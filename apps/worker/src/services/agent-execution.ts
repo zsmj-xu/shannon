@@ -230,7 +230,14 @@ export class AgentExecutionService {
 
     // 3. Create git checkpoint before execution (scoped to this agent's paths)
     try {
-      const checkpointResult = await createGitCheckpoint(deliverablesPath, agentName, attemptNumber, logger, gitPaths);
+      const checkpointResult = await createGitCheckpoint(
+        deliverablesPath,
+        agentName,
+        attemptNumber,
+        logger,
+        gitPaths,
+        true,
+      );
       if (!checkpointResult.success) {
         const code =
           checkpointResult.error instanceof PentestError && checkpointResult.error.code
@@ -326,7 +333,7 @@ export class AgentExecutionService {
           }
 
           // 11. Success - commit deliverables (scoped) and capture the checkpoint hash
-          const commitResult = await commitGitSuccess(deliverablesPath, agentName, logger, gitPaths);
+          const commitResult = await commitGitSuccess(deliverablesPath, agentName, logger, gitPaths, true);
           if (!commitResult.success) {
             return gitFailureForAgent(agentName, 'commit successful results', commitResult.error);
           }
@@ -412,6 +419,7 @@ export class AgentExecutionService {
       opts.rollbackReason,
       logger,
       getAgentGitPaths(agentName),
+      true,
     );
 
     const safeError = safeErrorFromCode(opts.errorCode, opts.category);

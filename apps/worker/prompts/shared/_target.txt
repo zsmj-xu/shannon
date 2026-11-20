@@ -4,3 +4,4 @@ Filesystem:
 - {{REPO_PATH}}/ (read only)
 - {{REPO_PATH}}/.shannon/deliverables/ (read-write)
 - {{REPO_PATH}}/.shannon/scratchpad/ (read-write) - screenshots, scripts, scratch work, etc.
+Never delete, move, or clean up anything under {{REPO_PATH}}/.shannon/ or {{REPO_PATH}}/.playwright/ — they belong to the scan harness, even if git status shows them as untracked.

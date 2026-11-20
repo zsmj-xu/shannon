@@ -267,6 +267,7 @@ export async function runPiPrompt(
     ? path.join(sourceDir, path.dirname(deliverablesSubdir), '.playwright-cli')
     : path.join(sourceDir, '.shannon', '.playwright-cli');
   if (deliverablesSubdir) process.env.SHANNON_DELIVERABLES_SUBDIR = deliverablesSubdir;
+  process.env.SHANNON_DELIVERABLES_DIR = path.resolve(deliverablesDir(sourceDir, deliverablesSubdir));
 
   // 4. Resolve model + auth, then assemble the tool set (universal task/todo tools
   //    plus any caller-supplied collector/submit tools).
